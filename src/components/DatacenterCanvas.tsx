@@ -1,0 +1,435 @@
+import { useEffect, useRef, useState } from 'react';
+import { Application, Container, Graphics, Text } from 'pixi.js';
+import { CATALOG } from '../catalog';
+import { canPlaceInRack, useGameStore } from '../store';
+
+const WORLD_WIDTH = 1200;
+const WORLD_HEIGHT = 620;
+const RACK_WIDTH = 150;
+const RACK_TOP = 170;
+const RACK_HEIGHT = 350;
+const UNIT_HEIGHT = 8;
+
+export function DatacenterCanvas() {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const appRef = useRef<Application | null>(null);
+  const panRef = useRef<{ x: number; y: number; startX: number; startY: number } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    deviceId?: string;
+  } | null>(null);
+
+  const game = useGameStore((store) => store.game);
+  const placeRack = useGameStore((store) => store.placeRack);
+  const placeDevice = useGameStore((store) => store.placeDevice);
+  const setSelectedDevice = useGameStore((store) => store.setSelectedDevice);
+  const setNotice = useGameStore((store) => store.setNotice);
+  const restartDevice = useGameStore((store) => store.restartDevice);
+  const repairDevice = useGameStore((store) => store.repairDevice);
+  const configureDevice = useGameStore((store) => store.configureDevice);
+  const renameDevice = useGameStore((store) => store.renameDevice);
+  const renameRack = useGameStore((store) => store.renameRack);
+  const moveRack = useGameStore((store) => store.moveRack);
+  const decommissionDevice = useGameStore((store) => store.decommissionDevice);
+
+  useEffect(() => {
+    let disposed = false;
+    const app = new Application();
+
+    void app.init({
+      width: WORLD_WIDTH,
+      height: WORLD_HEIGHT,
+      background: '#081421',
+      antialias: true,
+      resolution: window.devicePixelRatio || 1,
+      autoDensity: true,
+    }).then(() => {
+      if (disposed) return;
+      appRef.current = app;
+      if (hostRef.current) hostRef.current.replaceChildren(app.canvas);
+    });
+
+    return () => {
+      disposed = true;
+      appRef.current = null;
+      app.stage.removeChildren();
+      if (hostRef.current) hostRef.current.replaceChildren();
+    };
+  }, []);
+
+  useEffect(() => {
+    const app = appRef.current;
+    if (!app) return;
+
+    app.stage.removeChildren();
+    const world = new Container();
+    app.stage.addChild(world);
+
+    const room = new Graphics();
+    room.rect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    room.fill({ color: 0x081421 });
+    room.rect(0, 520, WORLD_WIDTH, 100);
+    room.fill({ color: 0x111c26 });
+    for (let x = 0; x < WORLD_WIDTH; x += 80) {
+      room.moveTo(x, 520);
+      room.lineTo(x - 40, WORLD_HEIGHT);
+    }
+    for (let y = 520; y < WORLD_HEIGHT; y += 20) {
+      room.moveTo(0, y);
+      room.lineTo(WORLD_WIDTH, y);
+    }
+    room.stroke({ color: 0x1a2c3a, width: 1 });
+
+    room.rect(0, 90, WORLD_WIDTH, 430);
+    room.fill({ color: 0x0a1a28, alpha: 0.35 });
+    room.rect(0, 95, WORLD_WIDTH, 10);
+    room.fill({ color: 0x1d3a4f });
+    room.rect(0, 105, WORLD_WIDTH, 4);
+    room.fill({ color: 0x2dd4bf, alpha: 0.16 });
+
+    const ceilingLights = [150, 380, 610, 840, 1070];
+    ceilingLights.forEach((x) => {
+      room.roundRect(x - 38, 112, 76, 8, 4);
+      room.fill({ color: 0xc4f6ec, alpha: 0.9 });
+      room.rect(x - 56, 120, 112, 18);
+      room.fill({ color: 0x71dec8, alpha: 0.08 });
+    });
+
+    room.rect(1015, 235, 105, 285);
+    room.fill({ color: 0x0d1d2a });
+    room.rect(1038, 260, 58, 260);
+    room.fill({ color: 0x18384a });
+    room.rect(1090, 368, 5, 12);
+    room.fill({ color: 0x64d5be });
+
+    for (let x = 105; x < 1000; x += 230) {
+      room.roundRect(x - 24, 500, 188, 18, 5);
+      room.fill({ color: 0x123044 });
+      room.rect(x - 18, 504, 176, 3);
+      room.fill({ color: 0x2dd4bf, alpha: 0.35 });
+      room.rect(x - 18, 510, 176, 3);
+      room.fill({ color: 0x1e5d66, alpha: 0.5 });
+    }
+
+    [110, 350, 590, 830].forEach((x) => {
+      room.roundRect(x - 12, 130, 96, 38, 5);
+      room.fill({ color: 0x17384a });
+      room.rect(x - 4, 138, 80, 22);
+      room.fill({ color: 0x0d2332 });
+      for (let fanX = x + 4; fanX < x + 68; fanX += 22) {
+        room.circle(fanX, 149, 7);
+        room.fill({ color: 0x4b7184 });
+        room.circle(fanX, 149, 2);
+        room.fill({ color: 0x9edbd0 });
+      }
+    });
+    world.addChild(room);
+
+    const racks = game.devices.filter((device) => CATALOG[device.catalogId]?.category === 'rack');
+    const rackSlots = [140, 355, 570, 785];
+
+    rackSlots.forEach((slotX, index) => {
+      const rack = racks.find((entry) => (entry.rackX ?? 0) % 4 === index);
+      if (!rack) {
+        if (game.placementMode === 'rack') {
+          const outline = new Graphics();
+          outline.roundRect(slotX, RACK_TOP, RACK_WIDTH, RACK_HEIGHT, 8);
+          outline.fill({ color: 0x123b3d, alpha: 0.35 });
+          outline.stroke({ color: 0x67dfc7, width: 3, alpha: 0.8 });
+          outline.eventMode = 'static';
+          outline.cursor = 'copy';
+          outline.on('pointertap', () => placeRack(index, 0));
+          world.addChild(outline);
+
+          const hint = new Text({
+            text: 'Gestell platzieren',
+            style: { fontFamily: 'monospace', fontSize: 12, fill: 0x67dfc7 },
+          });
+          hint.x = slotX + 18;
+          hint.y = RACK_TOP + 170;
+          world.addChild(hint);
+        }
+        return;
+      }
+
+      const rackX = slotX;
+      const rackShadow = new Graphics();
+      rackShadow.roundRect(rackX - 12, RACK_TOP + RACK_HEIGHT - 8, RACK_WIDTH + 24, 24, 8);
+      rackShadow.fill({ color: 0x02070b, alpha: 0.7 });
+      world.addChild(rackShadow);
+
+      const rackGraphic = new Graphics();
+      rackGraphic.roundRect(rackX, RACK_TOP, RACK_WIDTH, RACK_HEIGHT, 8);
+      rackGraphic.fill({ color: 0x101820 });
+      rackGraphic.stroke({
+        color: rack.id === game.selectedDeviceId ? 0x67dfc7 : 0x405466,
+        width: rack.id === game.selectedDeviceId ? 4 : 2,
+      });
+
+      rackGraphic.rect(rackX + 10, RACK_TOP + 16, RACK_WIDTH - 20, RACK_HEIGHT - 32);
+      rackGraphic.fill({ color: 0x192631 });
+      rackGraphic.stroke({ color: 0x263c4b, width: 2 });
+
+      for (let unit = 0; unit < 42; unit += 1) {
+        const unitY = RACK_TOP + RACK_HEIGHT - 24 - unit * UNIT_HEIGHT;
+        rackGraphic.moveTo(rackX + 16, unitY);
+        rackGraphic.lineTo(rackX + RACK_WIDTH - 16, unitY);
+      }
+      rackGraphic.stroke({ color: 0x2b3d48, width: 1 });
+
+      rackGraphic.circle(rackX + 20, RACK_TOP + 14, 3);
+      rackGraphic.fill({ color: rack.status === 'online' ? 0x58d8ac : 0x7e4b55 });
+      rackGraphic.circle(rackX + RACK_WIDTH - 20, RACK_TOP + 14, 3);
+      rackGraphic.fill({ color: rack.status === 'online' ? 0x58d8ac : 0x7e4b55 });
+
+      rackGraphic.eventMode = 'static';
+      rackGraphic.cursor = 'pointer';
+      rackGraphic.on('pointertap', () => {
+        setSelectedDevice(rack.id);
+        setContextMenu(null);
+        setNotice(`${rack.name} ausgewählt.`);
+      });
+      rackGraphic.on('rightclick', (event) => {
+        event.preventDefault();
+        setContextMenu({
+          x: event.clientX,
+          y: event.clientY,
+          deviceId: rack.id,
+        });
+      });
+      world.addChild(rackGraphic);
+
+      const rackName = new Text({
+        text: rack.name,
+        style: { fontFamily: 'monospace', fontSize: 13, fill: 0xdcecf3, fontWeight: '700' },
+      });
+      rackName.x = rackX + 18;
+      rackName.y = RACK_TOP - 28;
+      world.addChild(rackName);
+
+      const mounted = game.devices.filter((device) => device.rackId === rack.id);
+      mounted.forEach((device) => {
+        const item = CATALOG[device.catalogId];
+        if (!item || device.unitStart === undefined) return;
+        const units = item.units;
+        const bottomUnit = device.unitStart;
+        const deviceHeight = Math.max(8, units * UNIT_HEIGHT - 2);
+        const deviceY = RACK_TOP + RACK_HEIGHT - 24 - (bottomUnit + units - 1) * UNIT_HEIGHT;
+
+        const deviceGraphic = new Graphics();
+        deviceGraphic.roundRect(rackX + 18, deviceY, RACK_WIDTH - 36, deviceHeight, 3);
+        deviceGraphic.fill({
+          color: device.status === 'online'
+            ? (item.category === 'network' ? 0x1d5262 : item.category === 'storage' ? 0x4a4a67 : 0x253e50)
+            : 0x3b3036,
+        });
+        deviceGraphic.stroke({
+          color: device.id === game.selectedDeviceId ? 0x67dfc7 : 0x587080,
+          width: device.id === game.selectedDeviceId ? 3 : 1,
+        });
+
+        if (item.category === 'server' || item.category === 'storage') {
+          const fanCount = units >= 3 ? 3 : units >= 2 ? 2 : 1;
+          for (let fan = 0; fan < fanCount; fan += 1) {
+            const fanX = rackX + 28 + fan * 17;
+            const fanY = deviceY + deviceHeight / 2;
+            const angle = device.status === 'online'
+              ? ((game.tick * (1 + device.load / 100) + fan * 37) % 360) * Math.PI / 180
+              : 0;
+            deviceGraphic.circle(fanX, fanY, 5);
+            deviceGraphic.fill({ color: 0x0b141b });
+            deviceGraphic.moveTo(fanX, fanY);
+            deviceGraphic.lineTo(fanX + Math.cos(angle) * 4, fanY + Math.sin(angle) * 4);
+            deviceGraphic.stroke({ color: 0x86a6b3, width: 1 });
+          }
+        }
+
+        if (item.category === 'network' || item.category === 'router' || item.category === 'firewall') {
+          const portCount = Math.min(item.ports, 12);
+          for (let port = 0; port < portCount; port += 1) {
+            const portX = rackX + 28 + (port % 6) * 11;
+            const portY = deviceY + 5 + Math.floor(port / 6) * 8;
+            deviceGraphic.roundRect(portX, portY, 7, 5, 1);
+            deviceGraphic.fill({
+              color: device.status === 'online'
+                ? ((game.tick + port) % 4 === 0 ? 0x67dfc7 : 0x2e7d73)
+                : 0x59444b,
+            });
+          }
+        }
+
+        if (item.category === 'power' || item.category === 'pdu') {
+          for (let socket = 0; socket < 4; socket += 1) {
+            deviceGraphic.roundRect(rackX + 28 + socket * 14, deviceY + 5, 8, 6, 1);
+            deviceGraphic.fill({ color: device.status === 'online' ? 0x58d8ac : 0x59444b });
+          }
+        }
+
+        deviceGraphic.circle(rackX + RACK_WIDTH - 26, deviceY + deviceHeight / 2, 3);
+        deviceGraphic.fill({ color: device.status === 'online' ? 0x58d8ac : 0x9a5961 });
+
+        deviceGraphic.eventMode = 'static';
+        deviceGraphic.cursor = 'pointer';
+        deviceGraphic.on('pointertap', () => {
+          setSelectedDevice(device.id);
+          setContextMenu(null);
+          setNotice(`${device.name} ausgewählt.`);
+        });
+        deviceGraphic.on('rightclick', (event) => {
+          event.preventDefault();
+          setContextMenu({
+            x: event.clientX,
+            y: event.clientY,
+            deviceId: device.id,
+          });
+        });
+        world.addChild(deviceGraphic);
+
+        if (units >= 2 || deviceHeight > 18) {
+          const label = new Text({
+            text: `${item.units} HE · ${device.status === 'online' ? 'ONLINE' : 'OFFLINE'}`,
+            style: { fontFamily: 'monospace', fontSize: 8, fill: 0xd8e7ed },
+          });
+          label.x = rackX + 70;
+          label.y = deviceY + deviceHeight / 2 - 4;
+          world.addChild(label);
+        }
+      });
+    });
+
+    const cableChannel = new Text({
+      text: 'PHYSISCHER KABELKANAL',
+      style: { fontFamily: 'monospace', fontSize: 10, fill: 0x55768a },
+    });
+    cableChannel.x = 108;
+    cableChannel.y = 538;
+    world.addChild(cableChannel);
+
+    app.stage.scale.set(1);
+  }, [game, placeRack, setSelectedDevice, setNotice, placeDevice]);
+
+  const resetView = () => {
+    const app = appRef.current;
+    if (!app) return;
+    app.stage.scale.set(1);
+    app.stage.position.set(0, 0);
+  };
+
+  const zoom = (delta: number) => {
+    const app = appRef.current;
+    if (!app) return;
+    const current = app.stage.scale.x;
+    const next = Math.max(0.65, Math.min(1.8, current + delta));
+    app.stage.scale.set(next);
+  };
+
+  return (
+    <div className="world-shell">
+      <div className="world-toolbar">
+        <button type="button" onClick={() => zoom(0.1)} title="Mit Mausrad oder + vergrößern">＋</button>
+        <button type="button" onClick={() => zoom(-0.1)} title="Mit Mausrad oder − verkleinern">−</button>
+        <button type="button" onClick={resetView} title="Kameraposition zurücksetzen">Ansicht</button>
+      </div>
+      <div
+        className="pixi-host side-view"
+        ref={hostRef}
+        aria-label="Rechenzentrum-Seitenansicht"
+        onWheel={(event) => {
+          event.preventDefault();
+          zoom(event.deltaY > 0 ? -0.08 : 0.08);
+        }}
+        onContextMenu={(event) => event.preventDefault()}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          const app = appRef.current;
+          if (!app) return;
+          panRef.current = {
+            x: app.stage.position.x,
+            y: app.stage.position.y,
+            startX: event.clientX,
+            startY: event.clientY,
+          };
+        }}
+        onPointerMove={(event) => {
+          const app = appRef.current;
+          if (!app || !panRef.current) return;
+          app.stage.position.set(
+            panRef.current.x + event.clientX - panRef.current.startX,
+            panRef.current.y + event.clientY - panRef.current.startY,
+          );
+        }}
+        onPointerUp={() => { panRef.current = null; }}
+        onPointerLeave={() => { panRef.current = null; }}
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault();
+          const inventoryId = event.dataTransfer.getData('text/catalog-id');
+          if (!inventoryId) return;
+          const rack = game.devices.find((device) => CATALOG[device.catalogId]?.category === 'rack');
+          const item = CATALOG[inventoryId];
+          if (!rack || !item) return;
+          for (let unit = 1; unit <= 42 - item.units + 1; unit += 1) {
+            const error = canPlaceInRack(game, rack.id, inventoryId, unit);
+            if (!error) {
+              placeDevice(inventoryId, rack.id, unit);
+              setContextMenu(null);
+              return;
+            }
+          }
+          setNotice('Keine freie zusammenhängende HE-Position für dieses Gerät.');
+        }}
+      >
+        {contextMenu && (
+          <div
+            className="world-context-menu"
+            style={{ left: contextMenu.x - (hostRef.current?.getBoundingClientRect().left ?? 0), top: contextMenu.y - (hostRef.current?.getBoundingClientRect().top ?? 0) }}
+          >
+            {contextMenu.deviceId && (() => {
+              const device = game.devices.find((entry) => entry.id === contextMenu.deviceId);
+              if (!device) return null;
+              const rack = CATALOG[device.catalogId]?.category === 'rack';
+              return (
+                <>
+                  <button type="button" onClick={() => { setSelectedDevice(device.id); setContextMenu(null); }}>Auswählen</button>
+                  {rack ? (
+                    <>
+                      <button type="button" onClick={() => {
+                        const name = window.prompt('Neuer Gestellname', device.name);
+                        if (name) renameRack(device.id, name);
+                        setContextMenu(null);
+                      }}>Gestell umbenennen</button>
+                      <button type="button" onClick={() => {
+                        moveRack(device.id, Math.min(11, (device.rackX ?? 0) + 1), device.rackY ?? 0);
+                        setContextMenu(null);
+                      }}>Gestell nach rechts bewegen</button>
+                      <button type="button" onClick={() => {
+                        if (window.confirm(`${device.name} wirklich entfernen?`)) decommissionDevice(device.id);
+                        setContextMenu(null);
+                      }}>Gestell entfernen</button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" onClick={() => { restartDevice(device.id); setContextMenu(null); }}>Neu starten</button>
+                      <button type="button" onClick={() => { repairDevice(device.id); setContextMenu(null); }}>Reparieren</button>
+                      <button type="button" onClick={() => {
+                        const name = window.prompt('Neuer Gerätename', device.name);
+                        if (name) renameDevice(device.id, name);
+                        setContextMenu(null);
+                      }}>Umbenennen</button>
+                      <button type="button" onClick={() => { configureDevice(device.id); setContextMenu(null); }}>Konfigurieren</button>
+                      <button type="button" onClick={() => {
+                        if (window.confirm(`${device.name} wirklich stilllegen?`)) decommissionDevice(device.id);
+                        setContextMenu(null);
+                      }}>Stilllegen</button>
+                    </>
+                  )}
+                </>
+              );
+            })()}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

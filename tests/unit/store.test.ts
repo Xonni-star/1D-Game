@@ -1,0 +1,117 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { canPlaceInRack, canPlaceRack, createInitialState, useGameStore } from '../../src/store';
+import { LOCALE, LANGUAGE_STORAGE_KEY, de } from '../../src/i18n';
+import { CATALOG } from '../../src/catalog';
+
+describe('Phase 1 rack and placement rules', () => {
+  it('uses the German-only locale and exposes the persistence key', () => {
+    expect(LOCALE).toBe('de-DE');
+    expect(LANGUAGE_STORAGE_KEY).toBe('datacenter-manager-language');
+    expect(de.datacenter).toBe('Rechenzentrum');
+    expect(de.saveSlots).toBe('Speicherplätze');
+  });
+
+  beforeEach(() => {
+    useGameStore.getState().newGame();
+  });
+
+  it('loads a playable demo seed', () => {
+    const state = createInitialState();
+    expect(state.cash).toBeGreaterThan(0);
+    expect(state.devices.filter((device) => device.catalogId === 'rack_42u')).toHaveLength(1);
+    expect(state.devices.filter((device) => device.catalogId === 'server_1u')).toHaveLength(1);
+    expect(state.devices.filter((device) => device.catalogId === 'switch_24p')).toHaveLength(1);
+    expect(state.cables).toHaveLength(1);
+  });
+
+  it('rejects occupied rack positions and accepts open positions', () => {
+    const state = createInitialState();
+    expect(canPlaceRack(state, 2, 2)).toContain('belegt');
+    expect(canPlaceRack(state, 5, 4)).toBeNull();
+  });
+
+  it('rejects rack-unit overlap', () => {
+    const state = createInitialState();
+    expect(canPlaceInRack(state, 'rack-main', 'server_1u', 37)).toContain('überlappen');
+    expect(canPlaceInRack(state, 'rack-main', 'server_2u', 39)).toContain('überlappen');
+  });
+
+  it('allows a valid server mount and reserves rack units', () => {
+    const state = createInitialState();
+    expect(canPlaceInRack(state, 'rack-main', 'server_2u', 34)).toBeNull();
+  });
+
+  it('rejects floor placement outside the 12 by 8 grid', () => {
+    const state = createInitialState();
+    expect(canPlaceRack(state, 12, 4)).toContain('Außerhalb');
+    expect(canPlaceRack(state, 4, 8)).toContain('Außerhalb');
+  });
+
+  it('buys hardware and moves it into inventory', () => {
+    const store = useGameStore.getState();
+    const startingCash = store.game.cash;
+    expect(store.buyItem('switch_24p')).toBe(true);
+    expect(useGameStore.getState().game.cash).toBe(startingCash - 900);
+    expect(useGameStore.getState().game.inventory).toContain('switch_24p');
+  });
+
+  it('rejects cable connections with occupied ports', () => {
+    const store = useGameStore.getState();
+    expect(store.addCable('server-alpha', 'eth0', 'switch-core', 'eth0')).toBe(false);
+  });
+
+  it('offers 3U and 4U servers and infrastructure categories', () => {
+    expect(CATALOG.server_3u?.units).toBe(3);
+    expect(CATALOG.server_4u?.units).toBe(4);
+    expect(CATALOG.router_1u?.category).toBe('router');
+    expect(CATALOG.firewall_1u?.category).toBe('firewall');
+    expect(CATALOG.storage_4u?.category).toBe('storage');
+    expect(CATALOG.pdu_1u?.category).toBe('pdu');
+  });
+
+  it('buys multiple hardware items with one balance transaction', () => {
+    const store = useGameStore.getState();
+    const startingCash = store.game.cash;
+    expect(store.buyItemQuantity('server_3u', 2)).toBe(true);
+    const state = useGameStore.getState().game;
+    expect(state.cash).toBe(startingCash - CATALOG.server_3u.price * 2);
+    expect(state.inventory.filter((id) => id === 'server_3u')).toHaveLength(2);
+  });
+
+  it('pauses, resumes and changes simulation speed', () => {
+    const store = useGameStore.getState();
+    store.togglePause();
+    expect(useGameStore.getState().game.paused).toBe(true);
+    store.setSimulationSpeed(4);
+    expect(useGameStore.getState().game.speed).toBe(4);
+    store.togglePause();
+    expect(useGameStore.getState().game.paused).toBe(false);
+  });
+
+  it('renames, restarts, repairs and configures a server', () => {
+    const store = useGameStore.getState();
+    store.renameDevice('server-alpha', 'Alpha-Produktiv');
+    store.restartDevice('server-alpha');
+    store.repairDevice('server-alpha');
+    store.configureDevice('server-alpha');
+    const state = useGameStore.getState().game;
+    expect(state.devices.find((device) => device.id === 'server-alpha')?.name).toBe('Alpha-Produktiv');
+    expect(state.devices.find((device) => device.id === 'server-alpha')?.health).toBe(100);
+    expect(state.devices.find((device) => device.id === 'server-alpha')?.status).toBe('online');
+  });
+
+  it('moves a rack only to an open floor position', () => {
+    const store = useGameStore.getState();
+    expect(store.moveRack('rack-main', 5, 4)).toBe(true);
+    expect(useGameStore.getState().game.devices.find((device) => device.id === 'rack-main')?.rackX).toBe(5);
+  });
+
+  it('supports undo for suitable build actions', () => {
+    const store = useGameStore.getState();
+    const before = store.game.inventory.length;
+    expect(store.placeRack(5, 4)).toBe(true);
+    expect(useGameStore.getState().undoStack.length).toBeGreaterThan(0);
+    useGameStore.getState().undoLastAction();
+    expect(useGameStore.getState().game.inventory.length).toBe(before);
+  });
+});
