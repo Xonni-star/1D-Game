@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Application, Container, Graphics, Text } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
 import { CATALOG } from '../catalog';
 import { canPlaceInRack, useGameStore } from '../store';
+import {
+  getAssetTexture,
+  getCableVisualState,
+  getDeviceVisualState,
+  loadDatacenterAssets,
+  type DatacenterAssetKey,
+} from '../asset-manager';
 
 const WORLD_WIDTH = 1200;
 const WORLD_HEIGHT = 620;
@@ -19,6 +26,7 @@ export function DatacenterCanvas() {
     y: number;
     deviceId?: string;
   } | null>(null);
+  const [assetsReady, setAssetsReady] = useState(false);
 
   const game = useGameStore((store) => store.game);
   const placeRack = useGameStore((store) => store.placeRack);
@@ -32,6 +40,16 @@ export function DatacenterCanvas() {
   const renameRack = useGameStore((store) => store.renameRack);
   const moveRack = useGameStore((store) => store.moveRack);
   const decommissionDevice = useGameStore((store) => store.decommissionDevice);
+
+  useEffect(() => {
+    let active = true;
+    void loadDatacenterAssets().then(() => {
+      if (active) setAssetsReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -128,6 +146,7 @@ export function DatacenterCanvas() {
 
     const racks = game.devices.filter((device) => CATALOG[device.catalogId]?.category === 'rack');
     const rackSlots = [140, 355, 570, 785];
+    const rackPositionById = new Map<string, number>();
 
     rackSlots.forEach((slotX, index) => {
       const rack = racks.find((entry) => (entry.rackX ?? 0) % 4 === index);
@@ -154,6 +173,7 @@ export function DatacenterCanvas() {
       }
 
       const rackX = slotX;
+      rackPositionById.set(rack.id, rackX);
       const rackShadow = new Graphics();
       rackShadow.roundRect(rackX - 12, RACK_TOP + RACK_HEIGHT - 8, RACK_WIDTH + 24, 24, 8);
       rackShadow.fill({ color: 0x02070b, alpha: 0.7 });
@@ -183,6 +203,19 @@ export function DatacenterCanvas() {
       rackGraphic.circle(rackX + RACK_WIDTH - 20, RACK_TOP + 14, 3);
       rackGraphic.fill({ color: rack.status === 'online' ? 0x58d8ac : 0x7e4b55 });
 
+      if (assetsReady) {
+        const rackTexture = getAssetTexture('rack');
+        if (rackTexture) {
+          const rackSprite = new Sprite(rackTexture);
+          rackSprite.x = rackX;
+          rackSprite.y = RACK_TOP;
+          rackSprite.width = RACK_WIDTH;
+          rackSprite.height = RACK_HEIGHT;
+          rackSprite.alpha = rack.status === 'online' ? 0.72 : 0.42;
+          world.addChild(rackSprite);
+        }
+      }
+
       rackGraphic.eventMode = 'static';
       rackGraphic.cursor = 'pointer';
       rackGraphic.on('pointertap', () => {
@@ -197,6 +230,67 @@ export function DatacenterCanvas() {
           y: event.clientY,
           deviceId: rack.id,
         });
+      });
+
+      if (assetsReady) {
+        const airflowTexture = getAssetTexture('effect-airflow');
+        if (airflowTexture) {
+          [0, 1, 2].forEach((index) => {
+            const airflow = new Sprite(airflowTexture);
+            airflow.x = 300 + index * 260 + ((game.tick * 4) % 40);
+            airflow.y = 138 + (index % 2) * 12;
+            airflow.width = 80;
+            airflow.height = 24;
+            airflow.alpha = 0.18;
+            world.addChild(airflow);
+          });
+        }
+      }
+
+      game.cables.forEach((cable) => {
+        const deviceA = game.devices.find((device) => device.id === cable.a.deviceId);
+        const deviceB = game.devices.find((device) => device.id === cable.b.deviceId);
+        if (!deviceA || !deviceB) return;
+        const rackA = deviceA.rackId ? rackPositionById.get(deviceA.rackId) : undefined;
+        const rackB = deviceB.rackId ? rackPositionById.get(deviceB.rackId) : undefined;
+        const startX = rackA !== undefined ? rackA + RACK_WIDTH - 18 : rackSlots[0];
+        const endX = rackB !== undefined ? rackB + 18 : rackSlots[1];
+        const cableY = 508 + ((Number(cable.label.length) + game.cables.indexOf(cable) * 3) % 8);
+        const visual = getCableVisualState(game, cable);
+
+        const cableGraphic = new Graphics();
+        cableGraphic.moveTo(startX, cableY);
+        cableGraphic.lineTo((startX + endX) / 2, cableY - 18);
+        cableGraphic.lineTo(endX, cableY);
+        cableGraphic.stroke({
+          color: visual.color === 'red' ? 0xdc6a70 :
+            visual.color === 'amber' ? 0xd6b678 :
+            visual.color === 'green' ? 0x48cdb1 : 0x67b9d1,
+          width: cable.status === 'up' ? 3 : 2,
+          alpha: cable.status === 'up' ? 0.95 : 0.45,
+        });
+        world.addChild(cableGraphic);
+
+        if (visual.active) {
+          const phase = (game.tick + visual.pulseOffset) % 12;
+          const pulseX = startX + ((endX - startX) * phase) / 12;
+          const pulse = new Graphics();
+          pulse.circle(pulseX, cableY - (phase > 6 ? 18 * (12 - phase) / 6 : 18 * phase / 6), 3);
+          pulse.fill({ color: visual.color === 'green' ? 0xc4f6ec : 0x67b9d1 });
+          world.addChild(pulse);
+        }
+
+        if (cable.status === 'broken' && assetsReady) {
+          const sparkTexture = getAssetTexture('effect-spark');
+          if (sparkTexture) {
+            const spark = new Sprite(sparkTexture);
+            spark.x = (startX + endX) / 2 - 12;
+            spark.y = cableY - 28;
+            spark.width = 24;
+            spark.height = 24;
+            world.addChild(spark);
+          }
+        }
       });
       world.addChild(rackGraphic);
 
@@ -228,6 +322,54 @@ export function DatacenterCanvas() {
           color: device.id === game.selectedDeviceId ? 0x67dfc7 : 0x587080,
           width: device.id === game.selectedDeviceId ? 3 : 1,
         });
+
+        const visual = getDeviceVisualState(game, device);
+        if (assetsReady) {
+          const assetKey = (item.assetKey ?? (
+            item.category === 'network' ? 'switch' :
+            item.category === 'router' ? 'router' :
+            item.category === 'firewall' ? 'firewall' :
+            item.category === 'storage' ? 'storage' :
+            item.category === 'power' ? 'ups' :
+            item.category === 'pdu' ? 'pdu' :
+            item.category === 'cooling' ? 'cooling' : 'server-1u'
+          )) as DatacenterAssetKey;
+          const texture = getAssetTexture(assetKey);
+          if (texture) {
+            const sprite = new Sprite(texture);
+            sprite.x = rackX + 18;
+            sprite.y = deviceY;
+            sprite.width = RACK_WIDTH - 36;
+            sprite.height = deviceHeight;
+            sprite.alpha = device.status === 'online' ? 0.88 : 0.48;
+            if (visual.warning) sprite.tint = visual.led === 'red' ? 0xffaaa8 : 0xffdda0;
+            world.addChild(sprite);
+          }
+          const indicatorTexture = getAssetTexture(
+            visual.led === 'green' ? 'indicator-green' :
+            visual.led === 'amber' ? 'indicator-amber' : 'indicator-red',
+          );
+          if (indicatorTexture) {
+            const indicator = new Sprite(indicatorTexture);
+            indicator.x = rackX + RACK_WIDTH - 30;
+            indicator.y = deviceY + Math.max(2, (deviceHeight - 12) / 2);
+            indicator.width = 12;
+            indicator.height = 12;
+            world.addChild(indicator);
+          }
+          if (visual.sparks) {
+            const sparkTexture = getAssetTexture('effect-spark');
+            if (sparkTexture) {
+              const spark = new Sprite(sparkTexture);
+              spark.x = rackX + RACK_WIDTH - 46;
+              spark.y = deviceY - 8;
+              spark.width = 20;
+              spark.height = 20;
+              spark.alpha = (game.tick % 3) === 0 ? 1 : 0.35;
+              world.addChild(spark);
+            }
+          }
+        }
 
         if (item.category === 'server' || item.category === 'storage') {
           const fanCount = units >= 3 ? 3 : units >= 2 ? 2 : 1;
@@ -307,7 +449,7 @@ export function DatacenterCanvas() {
     world.addChild(cableChannel);
 
     app.stage.scale.set(1);
-  }, [game, placeRack, setSelectedDevice, setNotice, placeDevice]);
+  }, [game, placeRack, setSelectedDevice, setNotice, placeDevice, assetsReady]);
 
   const resetView = () => {
     const app = appRef.current;

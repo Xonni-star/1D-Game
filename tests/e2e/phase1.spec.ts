@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('Phase 1 deutscher Start, Shop, Inventar, Netz, Terminal und Spielstand', async ({ page }) => {
   await page.goto('/');
+  expect(await page.evaluate(() => fetch('/assets/servers/server-1u.svg').then((response) => response.ok))).toBe(true);
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await expect(page.getByRole('button', { name: 'Rechenzentrum öffnen' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Rechenzentrum' })).toBeVisible();
