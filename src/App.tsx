@@ -49,6 +49,28 @@ function formatMedia(media: string): string {
   return labels[media] ?? media;
 }
 
+function catalogAssetUrl(catalogId: string): string {
+  const item = CATALOG[catalogId];
+  if (!item?.assetKey) return '/assets/ui/icon-server.svg';
+  if (item.assetKey === 'rack') return '/assets/datacenter/rack.svg';
+  if (item.assetKey === 'cooling') return '/assets/datacenter/cooling.svg';
+  if (item.assetKey === 'server-1u' || item.assetKey === 'server-2u' || item.assetKey === 'server-4u') {
+    return `/assets/servers/${item.assetKey}.svg`;
+  }
+  return `/assets/network/${item.assetKey}.svg`;
+}
+
+type WorldToolMode =
+  | 'select'
+  | 'build'
+  | 'shop'
+  | 'inventory'
+  | 'cable'
+  | 'power'
+  | 'network'
+  | 'info'
+  | 'destroy';
+
 export function App() {
   const game = useGameStore((store) => store.game);
   const notice = useGameStore((store) => store.notice);
@@ -84,6 +106,9 @@ export function App() {
   const runDhcpAction = useGameStore((store) => store.runDhcpAction);
   const runNetworkCommand = useGameStore((store) => store.runNetworkCommand);
   const diagnoseNetwork = useGameStore((store) => store.diagnoseNetwork);
+  const upsertFirewallRule = useGameStore((store) => store.upsertFirewallRule);
+  const upsertRoute = useGameStore((store) => store.upsertRoute);
+  const removeRoute = useGameStore((store) => store.removeRoute);
   const saveSlot = useGameStore((store) => store.saveSlot);
   const loadSlot = useGameStore((store) => store.loadSlot);
   const deleteSlot = useGameStore((store) => store.deleteSlot);
@@ -136,6 +161,20 @@ export function App() {
         setSimulationSpeed(2);
       } else if (event.key === '4') {
         setSimulationSpeed(4);
+      } else if (event.key.toLowerCase() === 'b') {
+        setWorldTool('build');
+        setPlacementMode('rack');
+      } else if (event.key.toLowerCase() === 'i') {
+        setWorldTool('inventory');
+        setActiveArea(de.inventory);
+      } else if (event.key.toLowerCase() === 'k') {
+        setWorldTool('cable');
+      } else if (event.key.toLowerCase() === 'n') {
+        setWorldTool('network');
+        setActiveArea(de.network);
+      } else if (event.key === 'Escape') {
+        setWorldTool('select');
+        setPlacementMode(undefined);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -148,6 +187,8 @@ export function App() {
     game.devices.filter((device) => device.rackId === rackId).length;
   const [shopQuantity, setShopQuantity] = useState<Record<string, number>>({});
   const [shopCategory, setShopCategory] = useState<string>('alle');
+  const [worldTool, setWorldTool] = useState<WorldToolMode>('select');
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
 
   return (
     <div className="app-shell">
@@ -214,6 +255,38 @@ export function App() {
         <section className="content">
           {activeArea === de.datacenter && (
             <div className="datacenter-layout">
+              <aside className="world-tool-rail" aria-label="Weltwerkzeuge">
+                {([
+                  ['select', 'Auswahl', 'A'],
+                  ['build', 'Bauen', 'B'],
+                  ['shop', 'Shop', 'S'],
+                  ['inventory', 'Inventar', 'I'],
+                  ['cable', 'Kabel', 'K'],
+                  ['power', 'Strom', 'P'],
+                  ['network', 'Netz', 'N'],
+                  ['info', 'Info', '?'],
+                  ['destroy', 'Entfernen', 'E'],
+                ] as const).map(([mode, label, shortcut]) => (
+                  <button
+                    type="button"
+                    key={mode}
+                    className={worldTool === mode ? 'world-tool active' : 'world-tool'}
+                    title={`${label} (${shortcut})`}
+                    aria-label={label}
+                    onClick={() => {
+                      setWorldTool(mode);
+                      if (mode === 'shop') setActiveArea(de.shop);
+                      else if (mode === 'inventory') setActiveArea(de.inventory);
+                      else if (mode === 'network') setActiveArea(de.network);
+                      else if (mode === 'build') setPlacementMode('rack');
+                      else setPlacementMode(undefined);
+                    }}
+                  >
+                    <span>{shortcut}</span>
+                    <small>{label}</small>
+                  </button>
+                ))}
+              </aside>
               <div className="panel floor-panel">
                 <div className="panel-header">
                   <div>
@@ -225,15 +298,49 @@ export function App() {
                   )}
                 </div>
                 {game.placementHint && <div className="placement-banner">{game.placementHint}</div>}
+                <div className="world-inventory-strip" aria-label="Inventar zum Einbauen">
+                  <span>Inventar</span>
+                  {game.inventory.filter((id) => CATALOG[id]?.rackable).slice(0, 8).map((catalogId, index) => (
+                    <button
+                      type="button"
+                      key={`${catalogId}-${index}`}
+                      className="world-inventory-chip"
+                      draggable
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData('text/catalog-id', catalogId);
+                        event.dataTransfer.effectAllowed = 'copy';
+                      }}
+                      onClick={() => setWorldTool('build')}
+                      title={CATALOG[catalogId]?.name}
+                    >
+                      <img src={catalogAssetUrl(catalogId)} alt="" />
+                      <small>{CATALOG[catalogId]?.name}</small>
+                    </button>
+                  ))}
+                </div>
                 <div className="canvas-scroll">
-                  <DatacenterCanvas />
+                  <DatacenterCanvas
+                    toolMode={worldTool}
+                    onCableConnect={(aDeviceId, aPortId, bDeviceId, bPortId, catalogId, lengthM, label) =>
+                      addCable(aDeviceId, aPortId, bDeviceId, bPortId, catalogId, lengthM, label)
+                    }
+                    onCableRemove={removeCable}
+                  />
                 </div>
               </div>
 
-              <aside className="right-stack">
+              <aside className={inspectorCollapsed ? 'right-stack collapsed' : 'right-stack'}>
                 <div className="panel inspector">
                   <div className="panel-header compact">
                     <h3>{de.deviceInspector}</h3>
+                    <button
+                      type="button"
+                      className="button tiny ghost"
+                      onClick={() => setInspectorCollapsed((collapsed) => !collapsed)}
+                      aria-label={inspectorCollapsed ? 'Inspektor anzeigen' : 'Inspektor einklappen'}
+                    >
+                      {inspectorCollapsed ? '‹' : '›'}
+                    </button>
                   </div>
                   {selected ? (
                     <DeviceInspector
@@ -467,6 +574,9 @@ export function App() {
               onAddDnsRecord={addDnsRecord}
               onRunDhcpAction={runDhcpAction}
               onDiagnoseNetwork={diagnoseNetwork}
+              onUpsertFirewallRule={upsertFirewallRule}
+              onUpsertRoute={upsertRoute}
+              onRemoveRoute={removeRoute}
               onJumpToDevice={(deviceId) => {
                 setSelectedDevice(deviceId);
                 setActiveArea(de.datacenter);
@@ -898,6 +1008,9 @@ function NetworkPanel({
   onRunDhcpAction,
   onDiagnoseNetwork,
   onJumpToDevice,
+  onUpsertFirewallRule,
+  onUpsertRoute,
+  onRemoveRoute,
 }: {
   game: import('./types').GameState;
   devices: import('./types').DeviceInstance[];
@@ -919,6 +1032,9 @@ function NetworkPanel({
   onRunDhcpAction: (action: 'discover' | 'request' | 'renew' | 'release' | 'decline', poolId: string, mac: string, ip?: string, hostname?: string) => string;
   onDiagnoseNetwork: () => void;
   onJumpToDevice: (deviceId: string) => void;
+  onUpsertFirewallRule: (rule: import('./types').FirewallRule) => void;
+  onUpsertRoute: (route: import('./types').RouteEntry) => void;
+  onRemoveRoute: (routeId: string) => void;
 }) {
   const networkDevices = devices.filter((device) => device.ports.length > 0);
   const [aDevice, setADevice] = useState(networkDevices[0]?.id ?? '');
@@ -932,7 +1048,7 @@ function NetworkPanel({
   const [selectedLabel, setSelectedLabel] = useState(cables[0]?.label ?? '');
   const [selectedLength, setSelectedLength] = useState(cables[0]?.lengthM ?? 3);
   const [replacementCatalogId, setReplacementCatalogId] = useState(cables[0] ? CABLE_CATALOG[cables[0].catalogId]?.id : 'cat6');
-  const [networkTab, setNetworkTab] = useState<'IP' | 'VLAN' | 'DHCP' | 'DNS' | 'Diagnostics'>('IP');
+  const [networkTab, setNetworkTab] = useState<'IP' | 'VLAN' | 'DHCP' | 'DNS' | 'Routing' | 'Firewall' | 'Diagnostics'>('IP');
   const [subnetCidr, setSubnetCidr] = useState('10.20.0.0/24');
   const [splitCount, setSplitCount] = useState(2);
   const [interfaceDeviceId, setInterfaceDeviceId] = useState(game.network.interfaces[0]?.deviceId ?? '');
@@ -952,6 +1068,11 @@ function NetworkPanel({
   const [dnsName, setDnsName] = useState('host.datacenter.local');
   const [dnsType, setDnsType] = useState<import('./types').DNSRecordType>('A');
   const [dnsValue, setDnsValue] = useState('10.30.0.10');
+  const [routeDestination, setRouteDestination] = useState('10.30.0.0/24');
+  const [routeNextHop, setRouteNextHop] = useState('10.10.10.1');
+  const [firewallSource, setFirewallSource] = useState('10.30.0.0/24');
+  const [firewallDestination, setFirewallDestination] = useState('10.10.10.0/24');
+  const [firewallAction, setFirewallAction] = useState<'allow' | 'deny'>('allow');
 
   const deviceA = networkDevices.find((device) => device.id === aDevice);
   const deviceB = networkDevices.find((device) => device.id === bDevice);
@@ -1133,6 +1254,8 @@ function NetworkPanel({
             ['VLAN', 'VLAN'],
             ['DHCP', 'DHCP'],
             ['DNS', 'DNS'],
+            ['Routing', 'Routing'],
+            ['Firewall', 'Firewall'],
             ['Diagnostics', 'Diagnose'],
           ] as const).map(([tab, label]) => (
             <button
@@ -1324,6 +1447,79 @@ function NetworkPanel({
                 })}
               >
                 {de.addDnsRecord}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {networkTab === 'Routing' && (
+          <div className="network-tab-content">
+            <div className="table-list">
+              {game.network.routes.map((route) => (
+                <div className="table-row" key={route.id}>
+                  <strong>{route.destination}</strong>
+                  <span>über {route.nextHop ?? 'direkt'}</span>
+                  <span>{route.protocol}</span>
+                  <button className="button tiny danger" onClick={() => onRemoveRoute(route.id)}>Entfernen</button>
+                </div>
+              ))}
+            </div>
+            <div className="network-form-grid">
+              <label>Zielsubnetz<input value={routeDestination} onChange={(event) => setRouteDestination(event.target.value)} /></label>
+              <label>Nächster Hop<input value={routeNextHop} onChange={(event) => setRouteNextHop(event.target.value)} /></label>
+              <button
+                className="button"
+                onClick={() => onUpsertRoute({
+                  id: `route-${crypto.randomUUID()}`,
+                  deviceId: game.devices.find((device) => CATALOG[device.catalogId]?.category === 'router')?.id ?? 'switch-core',
+                  destination: routeDestination,
+                  nextHop: routeNextHop,
+                  metric: 10,
+                  protocol: 'static',
+                })}
+              >
+                Route speichern
+              </button>
+            </div>
+          </div>
+        )}
+
+        {networkTab === 'Firewall' && (
+          <div className="network-tab-content">
+            <div className="table-list">
+              {game.network.firewallRules.map((rule) => (
+                <div className="table-row" key={rule.id}>
+                  <strong>{rule.action === 'allow' ? 'ERLAUBEN' : 'VERWEIGERN'}</strong>
+                  <span>{rule.source}</span>
+                  <span>{rule.destination}</span>
+                  <button
+                    className={rule.enabled ? 'button tiny danger' : 'button tiny'}
+                    onClick={() => onUpsertFirewallRule({ ...rule, enabled: !rule.enabled })}
+                  >
+                    {rule.enabled ? 'Deaktivieren' : 'Aktivieren'}
+                  </button>
+                </div>
+              ))}
+            </div>
+            <div className="network-form-grid">
+              <label>Aktion<select value={firewallAction} onChange={(event) => setFirewallAction(event.target.value as 'allow' | 'deny')}>
+                <option value="allow">Erlauben</option>
+                <option value="deny">Verweigern</option>
+              </select></label>
+              <label>Quelle<input value={firewallSource} onChange={(event) => setFirewallSource(event.target.value)} /></label>
+              <label>Ziel<input value={firewallDestination} onChange={(event) => setFirewallDestination(event.target.value)} /></label>
+              <button
+                className="button"
+                onClick={() => onUpsertFirewallRule({
+                  id: `fw-${crypto.randomUUID()}`,
+                  enabled: true,
+                  action: firewallAction,
+                  source: firewallSource,
+                  destination: firewallDestination,
+                  protocol: 'icmp',
+                })}
+              >
+                Firewallregel speichern
               </button>
             </div>
           </div>

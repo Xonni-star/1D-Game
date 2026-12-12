@@ -1,12 +1,27 @@
 import { expect, test } from '@playwright/test';
 
 test('Phase 1 deutscher Start, Shop, Inventar, Netz, Terminal und Spielstand', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.goto('/');
   expect(await page.evaluate(() => fetch('/assets/servers/server-1u.svg').then((response) => response.ok))).toBe(true);
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await expect(page.getByRole('button', { name: 'Rechenzentrum öffnen' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Rechenzentrum' })).toBeVisible();
   await expect(page.getByLabel('Rechenzentrum-Seitenansicht')).toBeVisible();
+  await expect(page.getByLabel('Rechenzentrum-Seitenansicht')).toHaveCSS('min-height', '720px');
+  await expect(page.locator('.world-inventory-strip')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Auswahl' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Kabel' })).toBeVisible();
+  await page.getByRole('button', { name: 'Inspektor einklappen' }).click();
+  await expect(page.getByRole('button', { name: 'Inspektor anzeigen' })).toBeVisible();
+  await page.getByRole('button', { name: 'Inspektor anzeigen' }).click();
+  const serverChip = page.locator('.world-inventory-chip').filter({ hasText: 'Servermodul 2 HE' });
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  await serverChip.dispatchEvent('dragstart', { dataTransfer });
+  await page.getByLabel('Rechenzentrum-Seitenansicht').dispatchEvent('drop', { dataTransfer });
+  await expect(page.getByRole('status')).toContainText(/eingebaut/i);
   await page.getByRole('button', { name: 'Simulation anhalten' }).click();
   await expect(page.getByRole('status')).toContainText(/angehalten/i);
   await page.getByRole('button', { name: 'Simulation fortsetzen' }).click();
@@ -27,7 +42,7 @@ test('Phase 1 deutscher Start, Shop, Inventar, Netz, Terminal und Spielstand', a
 
   await page.getByRole('button', { name: '01 Rechenzentrum', exact: true }).click();
   await page.getByRole('button', { name: 'Gestell platzieren' }).click();
-  await page.getByLabel('Rechenzentrum-Seitenansicht').locator('canvas').click({ position: { x: 396, y: 261 } });
+  await page.getByLabel('Rechenzentrum-Seitenansicht').locator('canvas').click({ position: { x: 418, y: 220 } });
   await expect(page.getByText(/erfolgreich platziert/)).toBeVisible();
 
   await page.getByRole('button', { name: '03 Inventar', exact: true }).click();
@@ -58,5 +73,6 @@ test('Phase 1 deutscher Start, Shop, Inventar, Netz, Terminal und Spielstand', a
   await page.getByRole('button', { name: '12 Spielstände', exact: true }).click();
   await page.getByRole('article').filter({ hasText: 'Platz 1' }).getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByText(/Speicherplatz 1 gespeichert/i)).toBeVisible();
+  expect(pageErrors).toEqual([]);
   await page.screenshot({ path: 'test-results/phase1-saves.png', fullPage: true });
 });

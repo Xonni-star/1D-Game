@@ -17,6 +17,8 @@ import type {
   DHCPPool,
   DNSRecord,
   DNSRecordType,
+  FirewallRule,
+  RouteEntry,
 } from './types';
 
 export const SAVE_VERSION = 3;
@@ -40,6 +42,9 @@ export interface Store {
   upsertVlan: (vlan: VLANConfig) => void;
   upsertDhcpPool: (pool: DHCPPool) => void;
   addDnsRecord: (zoneName: string, record: DNSRecord) => void;
+  upsertFirewallRule: (rule: FirewallRule) => void;
+  upsertRoute: (route: RouteEntry) => void;
+  removeRoute: (routeId: string) => void;
   runDhcpAction: (action: 'discover' | 'request' | 'renew' | 'release' | 'decline', poolId: string, mac: string, ip?: string, hostname?: string) => string;
   runNetworkCommand: (command: string) => string;
   diagnoseNetwork: () => void;
@@ -337,6 +342,43 @@ export const useGameStore = create<Store>((set, get) => ({
       notice: `DNS-Eintrag ${record.name} ${record.type} gespeichert.`,
     };
   }),
+  upsertFirewallRule: (rule) => set((store) => {
+    const rules = store.game.network.firewallRules.some((entry) => entry.id === rule.id)
+      ? store.game.network.firewallRules.map((entry) => entry.id === rule.id ? rule : entry)
+      : [...store.game.network.firewallRules, rule];
+    return {
+      game: {
+        ...store.game,
+        network: { ...store.game.network, firewallRules: rules },
+        eventLog: [`Firewallregel ${rule.id} gespeichert.`, ...store.game.eventLog].slice(0, 30),
+      },
+      notice: `Firewallregel ${rule.id} gespeichert.`,
+    };
+  }),
+  upsertRoute: (route) => set((store) => {
+    const routes = store.game.network.routes.some((entry) => entry.id === route.id)
+      ? store.game.network.routes.map((entry) => entry.id === route.id ? route : entry)
+      : [...store.game.network.routes, route];
+    return {
+      game: {
+        ...store.game,
+        network: { ...store.game.network, routes },
+        eventLog: [`Route ${route.destination} gespeichert.`, ...store.game.eventLog].slice(0, 30),
+      },
+      notice: `Route ${route.destination} gespeichert.`,
+    };
+  }),
+  removeRoute: (routeId) => set((store) => ({
+    game: {
+      ...store.game,
+      network: {
+        ...store.game.network,
+        routes: store.game.network.routes.filter((entry) => entry.id !== routeId),
+      },
+      eventLog: ['Route entfernt.', ...store.game.eventLog].slice(0, 30),
+    },
+    notice: 'Route entfernt.',
+  })),
   runDhcpAction: (action, poolId, mac, ip, hostname) => {
     const store = get();
     const engine = new NetworkEngine(store.game, store.game.network);

@@ -3,6 +3,7 @@ import { canPlaceInRack, canPlaceRack, createInitialState, useGameStore } from '
 import { LOCALE, LANGUAGE_STORAGE_KEY, de } from '../../src/i18n';
 import { CATALOG } from '../../src/catalog';
 import { ASSET_MANIFEST, getAssetUrl, getCableVisualState, getDeviceVisualState } from '../../src/asset-manager';
+import { SCENE_CONFIG } from '../../src/renderer-config';
 
 describe('Phase 1 rack and placement rules', () => {
   it('uses the German-only locale and exposes the persistence key', () => {
@@ -116,6 +117,37 @@ describe('Phase 1 rack and placement rules', () => {
     expect(useGameStore.getState().game.inventory.length).toBe(before);
   });
 
+  it('creates and removes real routing entries', () => {
+    const store = useGameStore.getState();
+    store.upsertRoute({
+      id: 'route-test',
+      deviceId: 'switch-core',
+      destination: '10.30.0.0/24',
+      nextHop: '10.10.10.1',
+      metric: 10,
+      protocol: 'static',
+    });
+    expect(useGameStore.getState().game.network.routes.some((route) => route.id === 'route-test')).toBe(true);
+    useGameStore.getState().removeRoute('route-test');
+    expect(useGameStore.getState().game.network.routes.some((route) => route.id === 'route-test')).toBe(false);
+  });
+
+  it('adds and toggles a real firewall rule', () => {
+    const store = useGameStore.getState();
+    store.upsertFirewallRule({
+      id: 'fw-test',
+      enabled: true,
+      action: 'deny',
+      source: '10.30.0.0/24',
+      destination: '10.10.10.0/24',
+      protocol: 'icmp',
+    });
+    const rule = useGameStore.getState().game.network.firewallRules.find((entry) => entry.id === 'fw-test');
+    expect(rule?.enabled).toBe(true);
+    useGameStore.getState().upsertFirewallRule({ ...rule!, enabled: false });
+    expect(useGameStore.getState().game.network.firewallRules.find((entry) => entry.id === 'fw-test')?.enabled).toBe(false);
+  });
+
   it('registers modular rack, server, network and effect assets', () => {
     expect(ASSET_MANIFEST.length).toBeGreaterThanOrEqual(20);
     expect(getAssetUrl('rack')).toBe('/assets/datacenter/rack.svg');
@@ -148,5 +180,15 @@ describe('Phase 1 rack and placement rules', () => {
     const broken = getCableVisualState(state, { ...state.cables[0], status: 'broken' });
     expect(broken.active).toBe(false);
     expect(broken.color).toBe('red');
+  });
+
+  it('uses a larger central rack and viewport renderer configuration', () => {
+    expect(SCENE_CONFIG.worldWidth).toBeGreaterThanOrEqual(1600);
+    expect(SCENE_CONFIG.worldHeight).toBeGreaterThanOrEqual(720);
+    expect(SCENE_CONFIG.rackWidth).toBeGreaterThanOrEqual(200);
+    expect(SCENE_CONFIG.rackHeight).toBeGreaterThanOrEqual(420);
+    expect(SCENE_CONFIG.rackSlots).toHaveLength(4);
+    expect(SCENE_CONFIG.unitHeight).toBeGreaterThan(8);
+    expect(SCENE_CONFIG.defaultScale).toBeGreaterThan(0);
   });
 });
