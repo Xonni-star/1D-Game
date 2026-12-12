@@ -25,6 +25,7 @@ export interface CatalogItem {
   id: string;
   name: string;
   category: DeviceCategory;
+  assetKey?: string;
   description: string;
   price: number;
   units: number;

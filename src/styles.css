@@ -16,6 +16,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .sidebar { position: sticky; top: 0; height: 100vh; background: #091827; border-right: 1px solid #17304a; padding: 18px 12px; }
 .brand { width: 100%; border: 0; background: transparent; color: #eff8ff; display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px 22px; }
 .brand-mark { width: 42px; height: 42px; display: grid; place-items: center; border: 1px solid #27c7a6; border-radius: 8px; color: #56e0c2; font: 800 15px monospace; background: #0d2a39; }
+.brand-mark img { width: 28px; height: 28px; }
 .brand strong, .brand small { display: block; }
 .brand strong { font-size: 12px; letter-spacing: .12em; }
 .brand small { margin-top: 3px; color: #6f94ad; font: 700 10px monospace; }
@@ -92,6 +93,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .hardware-card dt { color: #6d8da1; }
 .hardware-card dd { margin: 0 0 5px; text-align: right; }
 .hardware-icon { width: 42px; height: 42px; display: grid; place-items: center; border: 1px solid #26546e; border-radius: 6px; background: #102739; color: #67bfb1; font: 800 11px monospace; }
+.hardware-icon img { width: 34px; height: 34px; object-fit: contain; }
 .category { color: #49bda7 !important; text-transform: uppercase; letter-spacing: .12em; font: 800 9px monospace !important; }
 
 .inventory-layout { display: grid; grid-template-columns: minmax(400px, 1fr) 280px; gap: 16px; }

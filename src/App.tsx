@@ -153,7 +153,7 @@ export function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <button className="brand" onClick={() => setActiveArea(de.datacenter)} aria-label={de.openDatacenter}>
-          <span className="brand-mark">DC</span>
+          <span className="brand-mark"><img src="/assets/ui/icon-server.svg" alt="" /></span>
           <span>
             <strong>RECHENZENTRUM</strong>
             <small>VERWALTUNG · 1D</small>
@@ -324,7 +324,20 @@ export function App() {
               <div className="shop-grid">
                 {CATALOG_LIST.filter((item) => shopCategory === 'alle' || item.category === shopCategory).map((item) => (
                   <article className="hardware-card" key={item.id}>
-                    <div className="hardware-icon">{item.category.slice(0, 2).toUpperCase()}</div>
+                    <div className="hardware-icon">
+                      <img
+                        src={
+                          item.category === 'network' || item.category === 'router' || item.category === 'firewall'
+                            ? '/assets/ui/icon-network.svg'
+                            : item.category === 'power' || item.category === 'pdu'
+                              ? '/assets/ui/icon-power.svg'
+                              : item.category === 'cooling'
+                                ? '/assets/ui/icon-temperature.svg'
+                                : '/assets/ui/icon-server.svg'
+                        }
+                        alt=""
+                      />
+                    </div>
                     <p className="category">{formatCategory(item.category)}</p>
                     <h3>{item.name}</h3>
                     <p>{item.description}</p>
@@ -366,7 +379,16 @@ export function App() {
               <div className="shop-grid">
                 {CABLE_CATALOG_LIST.map((item) => (
                   <article className="hardware-card cable-card" key={item.id}>
-                    <div className="hardware-icon">{item.category}</div>
+                    <div className="hardware-icon">
+                      <img
+                        src={
+                          item.media === 'fiber' ? '/assets/network/cable-fiber.svg'
+                            : item.media === 'dac' ? '/assets/network/cable-dac.svg'
+                              : '/assets/network/cable-rj45.svg'
+                        }
+                        alt=""
+                      />
+                    </div>
                     <p className="category">{item.category} · {formatMedia(item.media)}</p>
                     <h3>{item.name}</h3>
                     <p>{item.description}</p>

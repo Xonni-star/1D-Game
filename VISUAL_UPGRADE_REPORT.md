@@ -16,10 +16,15 @@
 - Objektinspektor, Konsolenaktionen, Ereignisleiste und real erfüllbare Auftragsstatus.
 - Permanente deutsche Oberfläche und persistenter Speicherwert
   `datacenter-manager-language=de`.
+- Modulare Assetstruktur mit separaten Rack-, Server-, Netzwerk-, Effekte-, UI-,
+  Gebäude-, Dekorations- und Hintergrundleisten.
+- Pixi-Asset-Manager mit Registry, verzögertem Laden und Grafik-Fallback.
 
 ## Geänderte Dateien
 
 - `src/components/DatacenterCanvas.tsx`
+- `src/asset-manager.ts`
+- `public/assets/`
 - `src/App.tsx`
 - `src/styles.css`
 - `src/store.ts`

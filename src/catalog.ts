@@ -13,6 +13,7 @@ export const CATALOG: Record<string, CatalogItem> = {
     ports: 0,
     capacity: 2500,
     rackable: false,
+    assetKey: 'rack',
   },
   server_1u: {
     id: 'server_1u',
@@ -28,6 +29,7 @@ export const CATALOG: Record<string, CatalogItem> = {
     rackable: true,
     portKinds: ['RJ45'],
     portMaxSpeedMbps: 1000,
+    assetKey: 'server-1u',
   },
   server_2u: {
     id: 'server_2u',
@@ -43,6 +45,7 @@ export const CATALOG: Record<string, CatalogItem> = {
     rackable: true,
     portKinds: ['RJ45'],
     portMaxSpeedMbps: 10000,
+    assetKey: 'server-2u',
   },
   server_3u: {
     id: 'server_3u',
@@ -58,6 +61,7 @@ export const CATALOG: Record<string, CatalogItem> = {
     rackable: true,
     portKinds: ['RJ45'],
     portMaxSpeedMbps: 10000,
+    assetKey: 'server-2u',
   },
   server_4u: {
     id: 'server_4u',
@@ -73,6 +77,7 @@ export const CATALOG: Record<string, CatalogItem> = {
     rackable: true,
     portKinds: ['RJ45'],
     portMaxSpeedMbps: 25000,
+    assetKey: 'server-4u',
   },
   switch_24p: {
     id: 'switch_24p',
@@ -88,6 +93,7 @@ export const CATALOG: Record<string, CatalogItem> = {
     rackable: true,
     portKinds: ['RJ45'],
     portMaxSpeedMbps: 10000,
+    assetKey: 'switch',
   },
   patch_panel_rj45_24: {
     id: 'patch_panel_rj45_24',
@@ -103,6 +109,7 @@ export const CATALOG: Record<string, CatalogItem> = {
     rackable: true,
     portKinds: ['RJ45'],
     portMaxSpeedMbps: 10000,
+    assetKey: 'patchpanel',
   },
   patch_panel_sfp_12: {
     id: 'patch_panel_sfp_12',
@@ -118,6 +125,7 @@ export const CATALOG: Record<string, CatalogItem> = {
     rackable: true,
     portKinds: ['SFP_PLUS'],
     portMaxSpeedMbps: 10000,
+    assetKey: 'patchpanel',
   },
   switch_sfp28_12: {
     id: 'switch_sfp28_12',
@@ -133,6 +141,7 @@ export const CATALOG: Record<string, CatalogItem> = {
     rackable: true,
     portKinds: ['SFP28'],
     portMaxSpeedMbps: 25000,
+    assetKey: 'switch',
   },
   router_1u: {
     id: 'router_1u',
@@ -148,6 +157,7 @@ export const CATALOG: Record<string, CatalogItem> = {
     rackable: true,
     portKinds: ['SFP_PLUS'],
     portMaxSpeedMbps: 10000,
+    assetKey: 'router',
   },
   firewall_1u: {
     id: 'firewall_1u',
@@ -163,6 +173,7 @@ export const CATALOG: Record<string, CatalogItem> = {
     rackable: true,
     portKinds: ['SFP_PLUS'],
     portMaxSpeedMbps: 10000,
+    assetKey: 'firewall',
   },
   storage_4u: {
     id: 'storage_4u',
@@ -178,6 +189,7 @@ export const CATALOG: Record<string, CatalogItem> = {
     rackable: true,
     portKinds: ['SFP_PLUS'],
     portMaxSpeedMbps: 10000,
+    assetKey: 'storage',
   },
   pdu_1u: {
     id: 'pdu_1u',
@@ -191,6 +203,7 @@ export const CATALOG: Record<string, CatalogItem> = {
     ports: 0,
     capacity: 4000,
     rackable: true,
+    assetKey: 'pdu',
   },
   ups_2k: {
     id: 'ups_2k',
@@ -204,6 +217,7 @@ export const CATALOG: Record<string, CatalogItem> = {
     ports: 0,
     capacity: 2000,
     rackable: true,
+    assetKey: 'ups',
   },
   cooler_4kw: {
     id: 'cooler_4kw',
@@ -217,6 +231,7 @@ export const CATALOG: Record<string, CatalogItem> = {
     ports: 0,
     capacity: 4000,
     rackable: true,
+    assetKey: 'cooling',
   },
 };
 

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { canPlaceInRack, canPlaceRack, createInitialState, useGameStore } from '../../src/store';
 import { LOCALE, LANGUAGE_STORAGE_KEY, de } from '../../src/i18n';
 import { CATALOG } from '../../src/catalog';
+import { ASSET_MANIFEST, getAssetUrl, getCableVisualState, getDeviceVisualState } from '../../src/asset-manager';
 
 describe('Phase 1 rack and placement rules', () => {
   it('uses the German-only locale and exposes the persistence key', () => {
@@ -113,5 +114,39 @@ describe('Phase 1 rack and placement rules', () => {
     expect(useGameStore.getState().undoStack.length).toBeGreaterThan(0);
     useGameStore.getState().undoLastAction();
     expect(useGameStore.getState().game.inventory.length).toBe(before);
+  });
+
+  it('registers modular rack, server, network and effect assets', () => {
+    expect(ASSET_MANIFEST.length).toBeGreaterThanOrEqual(20);
+    expect(getAssetUrl('rack')).toBe('/assets/datacenter/rack.svg');
+    expect(getAssetUrl('server-1u')).toBe('/assets/servers/server-1u.svg');
+    expect(getAssetUrl('switch')).toBe('/assets/network/switch.svg');
+    expect(getAssetUrl('indicator-red')).toBe('/assets/indicators/indicator-red.svg');
+  });
+
+  it('derives device LED, fan and warning state from simulation values', () => {
+    const state = createInitialState();
+    const server = state.devices.find((device) => device.id === 'server-alpha')!;
+    const healthy = getDeviceVisualState(state, server);
+    expect(healthy.led).toBe('green');
+    const faultState = {
+      ...state,
+      devices: state.devices.map((device) =>
+        device.id === server.id ? { ...device, health: 20, status: 'offline' as const, load: 95 } : device,
+      ),
+    };
+    const fault = getDeviceVisualState(faultState, faultState.devices.find((device) => device.id === server.id)!);
+    expect(fault.led).toBe('red');
+    expect(fault.fan).toBe('off');
+  });
+
+  it('derives cable color and activity from real cable status', () => {
+    const state = createInitialState();
+    const up = getCableVisualState(state, state.cables[0]);
+    expect(up.active).toBe(true);
+    expect(up.color).toBe('cyan');
+    const broken = getCableVisualState(state, { ...state.cables[0], status: 'broken' });
+    expect(broken.active).toBe(false);
+    expect(broken.color).toBe('red');
   });
 });
