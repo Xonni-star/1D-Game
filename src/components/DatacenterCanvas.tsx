@@ -9,13 +9,7 @@ import {
   loadDatacenterAssets,
   type DatacenterAssetKey,
 } from '../asset-manager';
-
-const WORLD_WIDTH = 1200;
-const WORLD_HEIGHT = 620;
-const RACK_WIDTH = 150;
-const RACK_TOP = 170;
-const RACK_HEIGHT = 350;
-const UNIT_HEIGHT = 8;
+import { SCENE_CONFIG } from '../renderer-config';
 
 type WorldToolMode =
   | 'select'
@@ -87,8 +81,8 @@ export function DatacenterCanvas({
     const app = new Application();
 
     void app.init({
-      width: WORLD_WIDTH,
-      height: WORLD_HEIGHT,
+      width: SCENE_CONFIG.worldWidth,
+      height: SCENE_CONFIG.worldHeight,
       background: '#081421',
       antialias: true,
       resolution: window.devicePixelRatio || 1,
@@ -96,6 +90,8 @@ export function DatacenterCanvas({
     }).then(() => {
       if (disposed) return;
       appRef.current = app;
+      app.stage.scale.set(SCENE_CONFIG.defaultScale);
+      app.stage.position.set(0, 0);
       if (hostRef.current) hostRef.current.replaceChildren(app.canvas);
     });
 
@@ -116,25 +112,25 @@ export function DatacenterCanvas({
     app.stage.addChild(world);
 
     const room = new Graphics();
-    room.rect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    room.rect(0, 0, SCENE_CONFIG.worldWidth, SCENE_CONFIG.worldHeight);
     room.fill({ color: 0x081421 });
-    room.rect(0, 520, WORLD_WIDTH, 100);
+    room.rect(0, SCENE_CONFIG.floorTop, SCENE_CONFIG.worldWidth, SCENE_CONFIG.worldHeight - SCENE_CONFIG.floorTop);
     room.fill({ color: 0x111c26 });
-    for (let x = 0; x < WORLD_WIDTH; x += 80) {
-      room.moveTo(x, 520);
-      room.lineTo(x - 40, WORLD_HEIGHT);
+    for (let x = 0; x < SCENE_CONFIG.worldWidth; x += 80) {
+      room.moveTo(x, SCENE_CONFIG.floorTop);
+      room.lineTo(x - 40, SCENE_CONFIG.worldHeight);
     }
-    for (let y = 520; y < WORLD_HEIGHT; y += 20) {
+    for (let y = SCENE_CONFIG.floorTop; y < SCENE_CONFIG.worldHeight; y += 20) {
       room.moveTo(0, y);
-      room.lineTo(WORLD_WIDTH, y);
+      room.lineTo(SCENE_CONFIG.worldWidth, y);
     }
     room.stroke({ color: 0x1a2c3a, width: 1 });
 
-    room.rect(0, 90, WORLD_WIDTH, 430);
+    room.rect(0, 90, SCENE_CONFIG.worldWidth, 510);
     room.fill({ color: 0x0a1a28, alpha: 0.35 });
-    room.rect(0, 95, WORLD_WIDTH, 10);
+    room.rect(0, 95, SCENE_CONFIG.worldWidth, 10);
     room.fill({ color: 0x1d3a4f });
-    room.rect(0, 105, WORLD_WIDTH, 4);
+    room.rect(0, 105, SCENE_CONFIG.worldWidth, 4);
     room.fill({ color: 0x2dd4bf, alpha: 0.16 });
 
     const ceilingLights = [150, 380, 610, 840, 1070];
@@ -175,8 +171,32 @@ export function DatacenterCanvas({
     });
     world.addChild(room);
 
+    if (assetsReady) {
+      const doorTexture = getAssetTexture('door');
+      if (doorTexture) {
+        const door = new Sprite(doorTexture);
+        door.x = 1435;
+        door.y = 315;
+        door.width = 105;
+        door.height = 285;
+        door.alpha = 0.92;
+        world.addChild(door);
+      }
+      const coolingTexture = getAssetTexture('cooling');
+      if (coolingTexture) {
+        [80, 390, 700].forEach((x) => {
+          const coolingUnit = new Sprite(coolingTexture);
+          coolingUnit.x = x;
+          coolingUnit.y = 128;
+          coolingUnit.width = 96;
+          coolingUnit.height = 38;
+          world.addChild(coolingUnit);
+        });
+      }
+    }
+
     const racks = game.devices.filter((device) => CATALOG[device.catalogId]?.category === 'rack');
-    const rackSlots = [140, 355, 570, 785];
+    const rackSlots = [...SCENE_CONFIG.rackSlots];
     const rackPositionById = new Map<string, number>();
 
     rackSlots.forEach((slotX, index) => {
@@ -184,7 +204,7 @@ export function DatacenterCanvas({
       if (!rack) {
         if (game.placementMode === 'rack') {
           const outline = new Graphics();
-          outline.roundRect(slotX, RACK_TOP, RACK_WIDTH, RACK_HEIGHT, 8);
+          outline.roundRect(slotX, SCENE_CONFIG.rackTop, SCENE_CONFIG.rackWidth, SCENE_CONFIG.rackHeight, 8);
           outline.fill({ color: 0x123b3d, alpha: 0.35 });
           outline.stroke({ color: 0x67dfc7, width: 3, alpha: 0.8 });
           outline.eventMode = 'static';
@@ -197,7 +217,7 @@ export function DatacenterCanvas({
             style: { fontFamily: 'monospace', fontSize: 12, fill: 0x67dfc7 },
           });
           hint.x = slotX + 18;
-          hint.y = RACK_TOP + 170;
+          hint.y = SCENE_CONFIG.rackTop + 170;
           world.addChild(hint);
         }
         return;
@@ -206,32 +226,43 @@ export function DatacenterCanvas({
       const rackX = slotX;
       rackPositionById.set(rack.id, rackX);
       const rackShadow = new Graphics();
-      rackShadow.roundRect(rackX - 12, RACK_TOP + RACK_HEIGHT - 8, RACK_WIDTH + 24, 24, 8);
+      rackShadow.roundRect(rackX - 18, SCENE_CONFIG.rackTop + SCENE_CONFIG.rackHeight - 8, SCENE_CONFIG.rackWidth + 36, SCENE_CONFIG.rackShadowHeight, 10);
       rackShadow.fill({ color: 0x02070b, alpha: 0.7 });
       world.addChild(rackShadow);
 
       const rackGraphic = new Graphics();
-      rackGraphic.roundRect(rackX, RACK_TOP, RACK_WIDTH, RACK_HEIGHT, 8);
+      rackGraphic.roundRect(rackX, SCENE_CONFIG.rackTop, SCENE_CONFIG.rackWidth, SCENE_CONFIG.rackHeight, 8);
       rackGraphic.fill({ color: 0x101820 });
       rackGraphic.stroke({
         color: rack.id === game.selectedDeviceId ? 0x67dfc7 : 0x405466,
         width: rack.id === game.selectedDeviceId ? 4 : 2,
       });
 
-      rackGraphic.rect(rackX + 10, RACK_TOP + 16, RACK_WIDTH - 20, RACK_HEIGHT - 32);
+      rackGraphic.rect(rackX + 14, SCENE_CONFIG.rackTop + 18, SCENE_CONFIG.rackWidth - 28, SCENE_CONFIG.rackHeight - 36);
       rackGraphic.fill({ color: 0x192631 });
       rackGraphic.stroke({ color: 0x263c4b, width: 2 });
 
       for (let unit = 0; unit < 42; unit += 1) {
-        const unitY = RACK_TOP + RACK_HEIGHT - 24 - unit * UNIT_HEIGHT;
-        rackGraphic.moveTo(rackX + 16, unitY);
-        rackGraphic.lineTo(rackX + RACK_WIDTH - 16, unitY);
+        const unitY = SCENE_CONFIG.rackTop + SCENE_CONFIG.rackHeight - 30 - unit * SCENE_CONFIG.unitHeight;
+        rackGraphic.moveTo(rackX + 20, unitY);
+        rackGraphic.lineTo(rackX + SCENE_CONFIG.rackWidth - 20, unitY);
       }
       rackGraphic.stroke({ color: 0x2b3d48, width: 1 });
 
-      rackGraphic.circle(rackX + 20, RACK_TOP + 14, 3);
+      for (let unit = 42; unit >= 1; unit -= 5) {
+        const unitY = SCENE_CONFIG.rackTop + SCENE_CONFIG.rackHeight - 30 - (42 - unit) * SCENE_CONFIG.unitHeight;
+        const unitLabel = new Text({
+          text: String(unit).padStart(2, '0'),
+          style: { fontFamily: 'monospace', fontSize: 8, fill: 0x71899a },
+        });
+        unitLabel.x = rackX + 4;
+        unitLabel.y = unitY - 5;
+        world.addChild(unitLabel);
+      }
+
+      rackGraphic.circle(rackX + 26, SCENE_CONFIG.rackTop + 16, 4);
       rackGraphic.fill({ color: rack.status === 'online' ? 0x58d8ac : 0x7e4b55 });
-      rackGraphic.circle(rackX + RACK_WIDTH - 20, RACK_TOP + 14, 3);
+      rackGraphic.circle(rackX + SCENE_CONFIG.rackWidth - 26, SCENE_CONFIG.rackTop + 16, 4);
       rackGraphic.fill({ color: rack.status === 'online' ? 0x58d8ac : 0x7e4b55 });
 
       if (assetsReady) {
@@ -239,9 +270,9 @@ export function DatacenterCanvas({
         if (rackTexture) {
           const rackSprite = new Sprite(rackTexture);
           rackSprite.x = rackX;
-          rackSprite.y = RACK_TOP;
-          rackSprite.width = RACK_WIDTH;
-          rackSprite.height = RACK_HEIGHT;
+          rackSprite.y = SCENE_CONFIG.rackTop;
+          rackSprite.width = SCENE_CONFIG.rackWidth;
+          rackSprite.height = SCENE_CONFIG.rackHeight;
           rackSprite.alpha = rack.status === 'online' ? 0.72 : 0.42;
           world.addChild(rackSprite);
         }
@@ -291,9 +322,9 @@ export function DatacenterCanvas({
         if (!deviceA || !deviceB) return;
         const rackA = deviceA.rackId ? rackPositionById.get(deviceA.rackId) : undefined;
         const rackB = deviceB.rackId ? rackPositionById.get(deviceB.rackId) : undefined;
-        const startX = rackA !== undefined ? rackA + RACK_WIDTH - 18 : rackSlots[0];
-        const endX = rackB !== undefined ? rackB + 18 : rackSlots[1];
-        const cableY = 508 + ((Number(cable.label.length) + game.cables.indexOf(cable) * 3) % 8);
+        const startX = rackA !== undefined ? rackA + SCENE_CONFIG.rackWidth - 22 : rackSlots[0];
+        const endX = rackB !== undefined ? rackB + 22 : rackSlots[1];
+        const cableY = SCENE_CONFIG.cableChannelY + ((Number(cable.label.length) + game.cables.indexOf(cable) * 4) % 12);
         const visual = getCableVisualState(game, cable);
 
         const cableGraphic = new Graphics();
@@ -346,7 +377,7 @@ export function DatacenterCanvas({
         style: { fontFamily: 'monospace', fontSize: 13, fill: 0xdcecf3, fontWeight: '700' },
       });
       rackName.x = rackX + 18;
-      rackName.y = RACK_TOP - 28;
+      rackName.y = SCENE_CONFIG.rackTop - 34;
       world.addChild(rackName);
 
       const mounted = game.devices.filter((device) => device.rackId === rack.id);
@@ -355,11 +386,11 @@ export function DatacenterCanvas({
         if (!item || device.unitStart === undefined) return;
         const units = item.units;
         const bottomUnit = device.unitStart;
-        const deviceHeight = Math.max(8, units * UNIT_HEIGHT - 2);
-        const deviceY = RACK_TOP + RACK_HEIGHT - 24 - (bottomUnit + units - 1) * UNIT_HEIGHT;
+        const deviceHeight = Math.max(8, units * SCENE_CONFIG.unitHeight - 2);
+        const deviceY = SCENE_CONFIG.rackTop + SCENE_CONFIG.rackHeight - 30 - (bottomUnit + units - 1) * SCENE_CONFIG.unitHeight;
 
         const deviceGraphic = new Graphics();
-        deviceGraphic.roundRect(rackX + 18, deviceY, RACK_WIDTH - 36, deviceHeight, 3);
+        deviceGraphic.roundRect(rackX + 22, deviceY, SCENE_CONFIG.rackWidth - 44, deviceHeight, 3);
         deviceGraphic.fill({
           color: device.status === 'online'
             ? (item.category === 'network' ? 0x1d5262 : item.category === 'storage' ? 0x4a4a67 : 0x253e50)
@@ -386,7 +417,7 @@ export function DatacenterCanvas({
             const sprite = new Sprite(texture);
             sprite.x = rackX + 18;
             sprite.y = deviceY;
-            sprite.width = RACK_WIDTH - 36;
+            sprite.width = SCENE_CONFIG.rackWidth - 44;
             sprite.height = deviceHeight;
             sprite.alpha = device.status === 'online' ? 0.88 : 0.48;
             if (visual.warning) sprite.tint = visual.led === 'red' ? 0xffaaa8 : 0xffdda0;
@@ -398,7 +429,7 @@ export function DatacenterCanvas({
           );
           if (indicatorTexture) {
             const indicator = new Sprite(indicatorTexture);
-            indicator.x = rackX + RACK_WIDTH - 30;
+            indicator.x = rackX + SCENE_CONFIG.rackWidth - 38;
             indicator.y = deviceY + Math.max(2, (deviceHeight - 12) / 2);
             indicator.width = 12;
             indicator.height = 12;
@@ -408,7 +439,7 @@ export function DatacenterCanvas({
             const sparkTexture = getAssetTexture('effect-spark');
             if (sparkTexture) {
               const spark = new Sprite(sparkTexture);
-              spark.x = rackX + RACK_WIDTH - 46;
+              spark.x = rackX + SCENE_CONFIG.rackWidth - 54;
               spark.y = deviceY - 8;
               spark.width = 20;
               spark.height = 20;
@@ -431,6 +462,26 @@ export function DatacenterCanvas({
             deviceGraphic.moveTo(fanX, fanY);
             deviceGraphic.lineTo(fanX + Math.cos(angle) * 4, fanY + Math.sin(angle) * 4);
             deviceGraphic.stroke({ color: 0x86a6b3, width: 1 });
+          }
+          if (item.category === 'server' && units >= 2) {
+            for (let drive = 0; drive < 6; drive += 1) {
+              const driveX = rackX + 72 + (drive % 3) * 18;
+              const driveY = deviceY + 7 + Math.floor(drive / 3) * 10;
+              deviceGraphic.roundRect(driveX, driveY, 12, 6, 1);
+              deviceGraphic.fill({
+                color: visual.activity >= 70
+                  ? (game.tick % 4 === 0 ? 0x67dfc7 : 0x365a67)
+                  : 0x365a67,
+              });
+            }
+          }
+          if (item.category === 'storage') {
+            for (let drive = 0; drive < 12; drive += 1) {
+              const driveX = rackX + 70 + (drive % 4) * 14;
+              const driveY = deviceY + 6 + Math.floor(drive / 4) * (Math.max(10, deviceHeight / 4));
+              deviceGraphic.roundRect(driveX, driveY, 10, 5, 1);
+              deviceGraphic.fill({ color: game.tick % 8 === 0 ? 0x67dfc7 : 0x4b6675 });
+            }
           }
         }
 
@@ -455,7 +506,7 @@ export function DatacenterCanvas({
           }
         }
 
-        deviceGraphic.circle(rackX + RACK_WIDTH - 26, deviceY + deviceHeight / 2, 3);
+        deviceGraphic.circle(rackX + SCENE_CONFIG.rackWidth - 32, deviceY + deviceHeight / 2, 3);
         deviceGraphic.fill({ color: device.status === 'online' ? 0x58d8ac : 0x9a5961 });
 
         deviceGraphic.eventMode = 'static';
@@ -527,7 +578,7 @@ export function DatacenterCanvas({
     cableChannel.y = 538;
     world.addChild(cableChannel);
 
-    app.stage.scale.set(1);
+    app.stage.scale.set(SCENE_CONFIG.defaultScale);
   }, [
     game,
     placeRack,
@@ -546,7 +597,7 @@ export function DatacenterCanvas({
   const resetView = () => {
     const app = appRef.current;
     if (!app) return;
-    app.stage.scale.set(1);
+    app.stage.scale.set(SCENE_CONFIG.defaultScale);
     app.stage.position.set(0, 0);
   };
 
@@ -554,7 +605,7 @@ export function DatacenterCanvas({
     const app = appRef.current;
     if (!app) return;
     const current = app.stage.scale.x;
-    const next = Math.max(0.65, Math.min(1.8, current + delta));
+    const next = Math.max(SCENE_CONFIG.minScale, Math.min(SCENE_CONFIG.maxScale, current + delta));
     app.stage.scale.set(next);
   };
 

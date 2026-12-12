@@ -1,0 +1,15 @@
+export const SCENE_CONFIG = {
+  worldWidth: 1600,
+  worldHeight: 720,
+  rackWidth: 210,
+  rackTop: 155,
+  rackHeight: 430,
+  rackSlots: [150, 510, 870, 1230],
+  rackShadowHeight: 26,
+  unitHeight: 9,
+  defaultScale: 0.82,
+  minScale: 0.55,
+  maxScale: 1.8,
+  floorTop: 610,
+  cableChannelY: 594,
+};

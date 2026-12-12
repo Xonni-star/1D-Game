@@ -3,6 +3,7 @@ import { canPlaceInRack, canPlaceRack, createInitialState, useGameStore } from '
 import { LOCALE, LANGUAGE_STORAGE_KEY, de } from '../../src/i18n';
 import { CATALOG } from '../../src/catalog';
 import { ASSET_MANIFEST, getAssetUrl, getCableVisualState, getDeviceVisualState } from '../../src/asset-manager';
+import { SCENE_CONFIG } from '../../src/renderer-config';
 
 describe('Phase 1 rack and placement rules', () => {
   it('uses the German-only locale and exposes the persistence key', () => {
@@ -179,5 +180,15 @@ describe('Phase 1 rack and placement rules', () => {
     const broken = getCableVisualState(state, { ...state.cables[0], status: 'broken' });
     expect(broken.active).toBe(false);
     expect(broken.color).toBe('red');
+  });
+
+  it('uses a larger central rack and viewport renderer configuration', () => {
+    expect(SCENE_CONFIG.worldWidth).toBeGreaterThanOrEqual(1600);
+    expect(SCENE_CONFIG.worldHeight).toBeGreaterThanOrEqual(720);
+    expect(SCENE_CONFIG.rackWidth).toBeGreaterThanOrEqual(200);
+    expect(SCENE_CONFIG.rackHeight).toBeGreaterThanOrEqual(420);
+    expect(SCENE_CONFIG.rackSlots).toHaveLength(4);
+    expect(SCENE_CONFIG.unitHeight).toBeGreaterThan(8);
+    expect(SCENE_CONFIG.defaultScale).toBeGreaterThan(0);
   });
 });
