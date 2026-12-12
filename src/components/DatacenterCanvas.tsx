@@ -17,7 +17,36 @@ const RACK_TOP = 170;
 const RACK_HEIGHT = 350;
 const UNIT_HEIGHT = 8;
 
-export function DatacenterCanvas() {
+type WorldToolMode =
+  | 'select'
+  | 'build'
+  | 'shop'
+  | 'inventory'
+  | 'cable'
+  | 'power'
+  | 'network'
+  | 'info'
+  | 'destroy';
+
+interface DatacenterCanvasProps {
+  toolMode?: WorldToolMode;
+  onCableConnect?: (
+    aDeviceId: string,
+    aPortId: string,
+    bDeviceId: string,
+    bPortId: string,
+    catalogId?: string,
+    lengthM?: number,
+    label?: string,
+  ) => boolean;
+  onCableRemove?: (cableId: string) => void;
+}
+
+export function DatacenterCanvas({
+  toolMode = 'select',
+  onCableConnect,
+  onCableRemove,
+}: DatacenterCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
   const panRef = useRef<{ x: number; y: number; startX: number; startY: number } | null>(null);
@@ -27,6 +56,7 @@ export function DatacenterCanvas() {
     deviceId?: string;
   } | null>(null);
   const [assetsReady, setAssetsReady] = useState(false);
+  const [cableStart, setCableStart] = useState<{ deviceId: string; portId: string } | null>(null);
 
   const game = useGameStore((store) => store.game);
   const placeRack = useGameStore((store) => store.placeRack);
@@ -40,6 +70,7 @@ export function DatacenterCanvas() {
   const renameRack = useGameStore((store) => store.renameRack);
   const moveRack = useGameStore((store) => store.moveRack);
   const decommissionDevice = useGameStore((store) => store.decommissionDevice);
+  const setDeviceStatus = useGameStore((store) => store.setDeviceStatus);
 
   useEffect(() => {
     let active = true;
@@ -219,9 +250,16 @@ export function DatacenterCanvas() {
       rackGraphic.eventMode = 'static';
       rackGraphic.cursor = 'pointer';
       rackGraphic.on('pointertap', () => {
-        setSelectedDevice(rack.id);
-        setContextMenu(null);
-        setNotice(`${rack.name} ausgewählt.`);
+        if (toolMode === 'destroy') {
+          if (window.confirm(`${rack.name} wirklich entfernen?`)) decommissionDevice(rack.id);
+        } else if (toolMode === 'build') {
+          setNotice(`${rack.name} ausgewählt; Ziehe Hardware aus dem Inventar.`);
+          setSelectedDevice(rack.id);
+        } else {
+          setSelectedDevice(rack.id);
+          setContextMenu(null);
+          setNotice(`${rack.name} ausgewählt.`);
+        }
       });
       rackGraphic.on('rightclick', (event) => {
         event.preventDefault();
@@ -268,6 +306,15 @@ export function DatacenterCanvas() {
             visual.color === 'green' ? 0x48cdb1 : 0x67b9d1,
           width: cable.status === 'up' ? 3 : 2,
           alpha: cable.status === 'up' ? 0.95 : 0.45,
+        });
+        cableGraphic.eventMode = 'static';
+        cableGraphic.cursor = 'pointer';
+        cableGraphic.on('pointertap', () => {
+          if (toolMode === 'destroy' && onCableRemove) {
+            if (window.confirm(`${cable.label} entfernen?`)) onCableRemove(cable.id);
+          } else {
+            setNotice(`Kabel ${cable.label}: ${cable.linkSpeedMbps >= 1000 ? cable.linkSpeedMbps / 1000 + ' Gbit/s' : cable.linkSpeedMbps + ' Mbit/s'}, ${cable.status}.`);
+          }
         });
         world.addChild(cableGraphic);
 
@@ -414,9 +461,41 @@ export function DatacenterCanvas() {
         deviceGraphic.eventMode = 'static';
         deviceGraphic.cursor = 'pointer';
         deviceGraphic.on('pointertap', () => {
-          setSelectedDevice(device.id);
-          setContextMenu(null);
-          setNotice(`${device.name} ausgewählt.`);
+          if (toolMode === 'power') {
+            setDeviceStatus(device.id, device.status === 'online' ? 'offline' : 'online');
+            setSelectedDevice(device.id);
+          } else if (toolMode === 'destroy') {
+            if (window.confirm(`${device.name} wirklich stilllegen?`)) decommissionDevice(device.id);
+          } else if (toolMode === 'cable') {
+            const firstFreePort = device.ports.find((port) => !port.connectedTo);
+            if (!firstFreePort) {
+              setNotice(`${device.name} hat keinen freien Port.`);
+              return;
+            }
+            if (!cableStart) {
+              setCableStart({ deviceId: device.id, portId: firstFreePort.id });
+              setSelectedDevice(device.id);
+              setNotice(`Kabelstart ${device.name}:${firstFreePort.name}. Zielgerät wählen.`);
+            } else if (cableStart.deviceId !== device.id) {
+              const connected = onCableConnect?.(
+                cableStart.deviceId,
+                cableStart.portId,
+                device.id,
+                firstFreePort.id,
+                'cat5e',
+                3,
+                'Weltkabel',
+              );
+              if (connected) setCableStart(null);
+              setSelectedDevice(device.id);
+            } else {
+              setNotice('Quelle und Ziel müssen verschiedene Geräte sein.');
+            }
+          } else {
+            setSelectedDevice(device.id);
+            setContextMenu(null);
+            setNotice(`${device.name} ausgewählt.`);
+          }
         });
         deviceGraphic.on('rightclick', (event) => {
           event.preventDefault();
@@ -449,7 +528,20 @@ export function DatacenterCanvas() {
     world.addChild(cableChannel);
 
     app.stage.scale.set(1);
-  }, [game, placeRack, setSelectedDevice, setNotice, placeDevice, assetsReady]);
+  }, [
+    game,
+    placeRack,
+    setSelectedDevice,
+    setNotice,
+    placeDevice,
+    assetsReady,
+    toolMode,
+    cableStart,
+    onCableConnect,
+    onCableRemove,
+    setDeviceStatus,
+    decommissionDevice,
+  ]);
 
   const resetView = () => {
     const app = appRef.current;

@@ -7,6 +7,16 @@ test('Phase 1 deutscher Start, Shop, Inventar, Netz, Terminal und Spielstand', a
   await expect(page.getByRole('button', { name: 'Rechenzentrum öffnen' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Rechenzentrum' })).toBeVisible();
   await expect(page.getByLabel('Rechenzentrum-Seitenansicht')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Auswahl' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Kabel' })).toBeVisible();
+  await page.getByRole('button', { name: 'Inspektor einklappen' }).click();
+  await expect(page.getByRole('button', { name: 'Inspektor anzeigen' })).toBeVisible();
+  await page.getByRole('button', { name: 'Inspektor anzeigen' }).click();
+  const serverChip = page.locator('.world-inventory-chip').filter({ hasText: 'Servermodul 2 HE' });
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  await serverChip.dispatchEvent('dragstart', { dataTransfer });
+  await page.getByLabel('Rechenzentrum-Seitenansicht').dispatchEvent('drop', { dataTransfer });
+  await expect(page.getByRole('status')).toContainText(/eingebaut/i);
   await page.getByRole('button', { name: 'Simulation anhalten' }).click();
   await expect(page.getByRole('status')).toContainText(/angehalten/i);
   await page.getByRole('button', { name: 'Simulation fortsetzen' }).click();

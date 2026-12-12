@@ -36,6 +36,19 @@ test('Phase 3 deutsche Netzwerkverwaltung, DHCP, DNS, Diagnose, CLI und Spielsta
   await page.locator('.network-form-grid').getByRole('textbox', { name: 'Wert', exact: true }).fill('10.30.0.10');
   await page.getByRole('button', { name: 'DNS-Eintrag hinzufügen' }).click();
   await expect(page.locator('.table-row').getByText('host.datacenter.local', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Routing', exact: true }).click();
+  await page.getByLabel('Zielsubnetz').fill('10.40.0.0/24');
+  await page.getByLabel('Nächster Hop').fill('10.10.10.1');
+  await page.getByRole('button', { name: 'Route speichern' }).click();
+  await expect(page.getByRole('status')).toContainText(/Route .* gespeichert/i);
+
+  await page.getByRole('button', { name: 'Firewall', exact: true }).click();
+  await page.getByLabel('Aktion').selectOption('deny');
+  await page.locator('.network-form-grid').getByLabel('Quelle').fill('10.30.0.0/24');
+  await page.locator('.network-form-grid').getByRole('textbox', { name: 'Ziel', exact: true }).fill('10.10.10.0/24');
+  await page.getByRole('button', { name: 'Firewallregel speichern' }).click();
+  await expect(page.getByRole('status')).toContainText(/Firewallregel .* gespeichert/i);
   await page.screenshot({ path: 'test-results/phase3-network-management.png', fullPage: true });
 
   await page.getByRole('button', { name: 'Diagnose', exact: true }).click();
